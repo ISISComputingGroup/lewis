@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -19,11 +18,10 @@
 
 import asyncio
 import inspect
-import re
-from typing import NoReturn
 
 from scanf import scanf_compile
 
+from lewis.adapters.utils import bind_commands, regex
 from lewis.core.adapters import Adapter
 from lewis.core.devices import InterfaceBase
 from lewis.core.logging import has_log
@@ -59,7 +57,7 @@ class StreamHandler:
         if self._pending_read.done():
             try:
                 chunk = self._pending_read.result()
-            except Exception as e:
+            except Exception as e:  # ruff: ignore[BLE001]
                 self._pending_read = None
                 self.log.error("Error reading from client: %s", e)
                 await self.handle_close()
@@ -130,7 +128,7 @@ class StreamHandler:
             self._writer.write(reply + out_terminator)
             await self._writer.drain()
         except TypeError as e:
-            self.log.error("Problem creating reply, type error {}!".format(e))
+            self.log.error(f"Problem creating reply, type error {e}!")
         except OSError as e:
             self.log.error("Connection error while sending reply: %s", e)
             await self.handle_close()
@@ -166,7 +164,7 @@ class StreamHandler:
                 )
 
                 reply = cmd.process_request(request)
-            except Exception as error:
+            except Exception as error:  # ruff: ignore[BLE001]
                 reply = self._handle_error(request, error)
 
         await self._send_reply(reply)
@@ -268,76 +266,6 @@ class StreamServer:
             await handler.process(msec)
 
 
-class PatternMatcher:
-    """
-    This class defines an interface for general command-matchers that use any kind of
-    technique to match a certain request in string form. It is used by :class:`Func` to check
-    whether a request can be processed using a function and to extract any function arguments.
-
-    Sub-classes must implement all defined abstract methods/properties.
-
-    .. seealso::
-
-        :class:`regex`, :class:`scanf` are concrete implementations of this class.
-    """
-
-    def __init__(self, pattern) -> None:
-        self._pattern = pattern
-
-    @property
-    def pattern(self):
-        """The pattern definition used for matching a request."""
-        return self._pattern
-
-    @property
-    def arg_count(self) -> NoReturn:
-        """Number of arguments that are matched in a request."""
-        raise NotImplementedError("The arg_count property must be implemented.")
-
-    @property
-    def argument_mappings(self) -> NoReturn:
-        """Mapping functions that can be applied to the arguments returned by :meth:`match`."""
-        raise NotImplementedError("The argument_mappings property must be implemented.")
-
-    def match(self, request) -> NoReturn:
-        """
-        Tries to match the request against the internally stored pattern. Returns any matched
-        function arguments.
-
-        :param request: Request to attempt matching.
-        :return: List of matched argument values (possibly empty) or None if not matching.
-        """
-        raise NotImplementedError("The match-method must be implemented.")
-
-
-class regex(PatternMatcher):
-    """
-    Implementation of :class:`PatternMatcher` that compiles the specified pattern into a regular
-    expression.
-    """
-
-    def __init__(self, pattern) -> None:
-        super(regex, self).__init__(pattern)
-
-        self.compiled_pattern = re.compile(pattern.encode())
-
-    @property
-    def arg_count(self):
-        return self.compiled_pattern.groups
-
-    @property
-    def argument_mappings(self) -> None:
-        return None
-
-    def match(self, request):
-        match = self.compiled_pattern.match(request)
-
-        if match is None:
-            return None
-
-        return match.groups()
-
-
 class scanf(regex):
     """
     Interprets the specified pattern as a scanf format. Internally, the scanf_ package is used
@@ -368,9 +296,9 @@ class scanf(regex):
         regex_pattern = generated_regex.pattern
 
         if exact_match:
-            regex_pattern = "^{}$".format(regex_pattern)
+            regex_pattern = f"^{regex_pattern}$"
 
-        super(scanf, self).__init__(regex_pattern)
+        super().__init__(regex_pattern)
 
     @property
     def pattern(self):
@@ -379,376 +307,6 @@ class scanf(regex):
     @property
     def argument_mappings(self):
         return self._argument_mappings
-
-
-class Func:
-    """
-    Objects of this type connect a callable object to a pattern matcher (:class:`PatternMatcher`),
-    which currently comprises :class:`regex` and :class:`scanf`. Strings are also
-    accepted, they are treated like a regular expression internally. This preserves default
-    behavior from older versions of Lewis.
-
-    In general, Func-objects should not be created directly, instead they are created by one of
-    the sub-classes of :class:`CommandBase` using :meth:`~CommandBase.bind`.
-
-    Function arguments are indicated by groups in the regular expression. The number of
-    groups has to match the number of arguments of the function. In earlier versions of Lewis it
-    was possible to pass flags to ``re.compile``, this has been removed for consistency issues
-    in :class:`Var`. It is however still possible to use the exact same flags as part of the
-    regular expression. In the documentation of re_, this is outlined, simply add a group to the
-    expression that contains the flags, for example ``(?i)`` to make the expression case
-    insensitive. This special group does not count towards the matching groups used for argument
-    capture.
-
-    The optional argument_mappings can be an iterable of callables with one parameter of the
-    same length as the number of arguments of the function. The first parameter will be
-    transformed using the first function, the second using the second function and so on.
-    This can be useful to automatically transform strings provided by the adapter into a proper
-    data type such as ``int`` or ``float`` before they are passed to the function. In case the
-    pattern is of type :class:`scanf`, this is optional (but will override the mappings
-    provided by the matcher).
-
-    The return_mapping argument is similar, it should map the return value of the function
-    to a string. The default map function only does that when the supplied value
-    is not None. It can also be set to a numeric value or a string constant so that the
-    command always returns the same value. If it is ``None``, the return value is not
-    modified at all.
-
-    Finally, documentation can be provided by passing the doc-argument. If it is omitted,
-    the docstring of the bound function is used and if that is not present, left empty.
-
-    :param func: Function to be called when pattern matches or member of device/interface.
-    :param pattern: :class:`regex`, :class:`scanf` object or string.
-    :param argument_mappings: Iterable with mapping functions from string to some type.
-    :param return_mapping: Mapping function for return value of method.
-    :param doc: Description of the command. If not supplied, the docstring is used.
-
-    :raises: RuntimeError: If the function cannot be mapped for any reason.
-
-    .. _re: https://docs.python.org/2/library/re.html#regular-expression-syntax
-    """
-
-    def __init__(
-        self, func, pattern, argument_mappings=None, return_mapping=None, doc=None
-    ) -> None:
-        if not callable(func):
-            raise RuntimeError("Can not construct a Func-object from a non callable object.")
-
-        self.func = func
-
-        func_name = getattr(func, "__name__", repr(func))
-
-        if isinstance(pattern, str):
-            try:
-                pattern = regex(pattern)
-            except re.error as e:
-                raise RuntimeError(
-                    f"The pattern '{pattern}' for function '{func_name}' is invalid regex: {e}"
-                )
-
-        self.matcher = pattern
-
-        if argument_mappings is None:
-            argument_mappings = self.matcher.argument_mappings or None
-
-        try:
-            inspect.getcallargs(func, *[None] * self.matcher.arg_count)
-        except TypeError:
-            raise RuntimeError(
-                "The number of arguments for function '{}' matched by pattern "
-                "'{}' is not compatible with number of defined "
-                "groups in pattern ({}).".format(
-                    func_name,
-                    self.matcher.pattern,
-                    self.matcher.arg_count,
-                )
-            )
-
-        if argument_mappings is not None and (self.matcher.arg_count != len(argument_mappings)):
-            raise RuntimeError(
-                "Supplied argument mappings for function matched by pattern '{}' specify {} "
-                "argument(s), but the function has {} arguments.".format(
-                    self.matcher, len(argument_mappings), self.matcher.arg_count
-                )
-            )
-
-        self.argument_mappings = argument_mappings
-        self.return_mapping = return_mapping
-        self.doc = doc or (inspect.getdoc(self.func) if callable(self.func) else None)
-
-    def can_process(self, request):
-        return self.matcher.match(request) is not None
-
-    def process_request(self, request):
-        match = self.matcher.match(request)
-
-        if match is None:
-            raise RuntimeError("Request can not be processed.")
-
-        args = self.map_arguments(match)
-
-        return self.map_return_value(self.func(*args))
-
-    def map_arguments(self, arguments):
-        """
-        Returns the mapped function arguments. If no mapping functions are defined, the arguments
-        are returned as they were supplied.
-
-        :param arguments: List of arguments for bound function as strings.
-        :return: Mapped arguments.
-        """
-        if self.argument_mappings is None:
-            return arguments
-
-        return [f(a) for f, a in zip(self.argument_mappings, arguments)]
-
-    def map_return_value(self, return_value):
-        """
-        Returns the mapped return_value of a processed request. If no return_mapping has been
-        defined, the value is returned as is. If return_mapping is a static value, that value
-        is returned, ignoring return_value completely.
-
-        :param return_value: Value to map.
-        :return: Mapped return value.
-        """
-        if callable(self.return_mapping):
-            return self.return_mapping(return_value)
-
-        if self.return_mapping is not None:
-            return self.return_mapping
-
-        return return_value
-
-
-class CommandBase:
-    """
-    This is the common base class of :class:`Cmd` and :class:`Var`. The concept of commands for
-    the stream adapter is based on connecting a callable object to a pattern that matches an
-    inbound request.
-
-    The type of pattern can be either an implementation of :class:`PatternMatcher`
-    (regex or scanf format specification) or a plain string (which is treated as a regular
-    expression).
-
-    For free function and lambda expressions this is straightforward: the function object can
-    simply be stored together with the pattern. Most often however, the callable
-    is a method of the device or interface object - these do not exist when the commands are
-    defined.
-
-    This problem is solved by introducing a "bind"-step in :class:`StreamAdapter`. So instead
-    of a function object, both :class:`Cmd` and :class:`Var` store the name of a member of device
-    or interface. At "bind-time", this is translated into the correct callable.
-
-    So instead of using :class:`Cmd` or :class:`Var` directly, both classes' :meth:`bind`-methods
-    return an iterable of :class:`Func`-objects which can be used for processing requests.
-    :class:`StreamAdapter` performs this bind-step when it's constructed. For details regarding
-    the implementations, please see the corresponding classes.
-
-    .. seealso::
-
-        Please take a look at :class:`Cmd` for exposing callable objects or methods of
-        device/interface and :class:`Var` for exposing attributes and properties.
-
-        To see how argument_mappings, return_mapping and doc are applied, please look at
-        :class:`Func`.
-
-    :param func: Function to be called when pattern matches or member of device/interface.
-    :param pattern: Pattern to match (:class:`PatternMatcher` or string).
-    :param argument_mappings: Iterable with mapping functions from string to some type.
-    :param return_mapping: Mapping function for return value of method.
-    :param doc: Description of the command. If not supplied, the docstring is used.
-    """
-
-    def __init__(
-        self, func, pattern, argument_mappings=None, return_mapping=None, doc=None
-    ) -> None:
-        super(CommandBase, self).__init__()
-
-        self.func = func
-        self.pattern = pattern
-        self.argument_mappings = argument_mappings
-        self.return_mapping = return_mapping
-        self.doc = doc
-
-    def bind(self, target) -> NoReturn:
-        raise NotImplementedError("Binders need to implement the bind method.")
-
-
-class Cmd(CommandBase):
-    """
-    This class is an implementation of :class:`CommandBase` that can expose a callable object
-    or a named method of the device/interface controlled by :class:`StreamAdapter`.
-
-    .. sourcecode:: Python
-
-        def random():
-            return 6
-
-        SomeInterface(StreamInterface):
-            commands = {
-                Cmd(lambda: 4, pattern='^R$', doc='Returns a random number.'),
-                Cmd('random', pattern='^RR$', doc='Better random number.'),
-                Cmd(random, pattern='^RRR$', doc='The best random number.'),
-            }
-
-            def random(self):
-                return 5
-
-    The interface defined by the above example has three commands, ``R`` which calls a lambda
-    function that always returns 4, ``RR``, which calls ``SomeInterface.random`` and returns 5 and
-    lastly ``RRR`` which calls the free function defined above and returns the best random number.
-
-    For a detailed explanation of requirements to the constructor arguments, please refer to the
-    documentation of :class:`Func`, to which the arguments are forwarded.
-
-    .. seealso ::
-
-        :class:`Var` exposes attributes and properties of a device object. The documentation
-        of :class:`Func` provides more information about the common constructor arguments.
-
-    :param func: Function to be called when pattern matches or member of device/interface.
-    :param pattern: Pattern to match (:class:`PatternMatcher` or string).
-    :param argument_mappings: Iterable with mapping functions from string to some type.
-    :param return_mapping: Mapping function for return value of method.
-    :param doc: Description of the command. If not supplied, the docstring is used.
-    """
-
-    def __init__(
-        self,
-        func,
-        pattern,
-        argument_mappings=None,
-        return_mapping=lambda x: None if x is None else str(x),
-        doc=None,
-    ) -> None:
-        super(Cmd, self).__init__(func, pattern, argument_mappings, return_mapping, doc)
-
-    def bind(self, target):
-        method = self.func if callable(self.func) else getattr(target, self.func, None)
-
-        if method is None:
-            return None
-
-        return [
-            Func(
-                method,
-                self.pattern,
-                self.argument_mappings,
-                self.return_mapping,
-                self.doc,
-            )
-        ]
-
-
-class Var(CommandBase):
-    r"""
-    With this implementation of :class:`CommandBase` it's possible to expose plain data attributes
-    or properties of device or interface. Getting and setting a value are separate procedures
-    which both have their own pattern, read_pattern and write_pattern to match a command each.
-    Please note that write_pattern has to have exactly one group defined to match a parameter.
-
-    Due to this separation, parameters can be made read-only, write-only or read-write in the
-    interface:
-
-    .. sourcecode:: Python
-
-        class SomeInterface(StreamInterface):
-            commands = {
-                Var('foo', read_pattern='^F$', write_pattern=r'^F=(\d+)$',
-                    argument_mappings=(int,), doc='An integer attribute.'),
-                Var('bar' read_pattern='^B$')
-            }
-
-            foo = 10
-
-            @property
-            def bar(self):
-                return self.foo + 5
-
-            @bar.setter
-            def bar(self, new_bar):
-                self.foo = new_bar - 5
-
-    In the above example, the foo attribute can be read and written, it's automatically converted
-    to an integer, while bar is a property that can only be read via the stream protocol.
-
-    .. seealso::
-
-        For exposing methods and free functions, there's the :class:`Cmd`-class.
-
-    :param target_member: Attribute or property of device/interface to expose.
-    :param read_pattern: Pattern to match for getter (:class:`PatternMatcher` or string).
-    :param write_pattern: Pattern to match for setter (:class:`PatternMatcher` or string).
-    :param argument_mappings: Iterable with mapping functions from string to some type,
-                              only applied to setter.
-    :param return_mapping: Mapping function for return value of method,
-                           applied to getter and setter.
-    :param doc: Description of the command. If not supplied, the docstring is used. For plain data
-                attributes the only way to get docs is to supply this argument.
-    """
-
-    def __init__(
-        self,
-        target_member,
-        read_pattern=None,
-        write_pattern=None,
-        argument_mappings=None,
-        return_mapping=lambda x: None if x is None else str(x),
-        doc=None,
-    ) -> None:
-        super(Var, self).__init__(target_member, None, argument_mappings, return_mapping, doc)
-
-        self.target = None
-
-        self.read_pattern = read_pattern
-        self.write_pattern = write_pattern
-
-    def bind(self, target):
-        if self.func not in dir(target):
-            return None
-
-        funcs = []
-
-        if self.read_pattern is not None:
-
-            def getter():
-                return getattr(target, self.func)
-
-            # Copy docstring if target is a @property
-            prop = getattr(type(target), self.func, None)
-            if prop and inspect.isdatadescriptor(prop):
-                getter.__doc__ = "Getter: " + inspect.getdoc(prop)
-
-            funcs.append(
-                Func(
-                    getter,
-                    self.read_pattern,
-                    return_mapping=self.return_mapping,
-                    doc=self.doc,
-                )
-            )
-
-        if self.write_pattern is not None:
-
-            def setter(new_value) -> None:
-                setattr(target, self.func, new_value)
-
-            # Copy docstring if target is a @property
-            prop = getattr(type(target), self.func, None)
-            if prop and inspect.isdatadescriptor(prop):
-                setter.__doc__ = "Setter: " + inspect.getdoc(prop)
-
-            funcs.append(
-                Func(
-                    setter,
-                    self.write_pattern,
-                    argument_mappings=self.argument_mappings,
-                    return_mapping=self.return_mapping,
-                    doc=self.doc,
-                )
-            )
-
-        return funcs
 
 
 class StreamAdapter(Adapter):
@@ -765,10 +323,10 @@ class StreamAdapter(Adapter):
     :param options: Dictionary with options.
     """
 
-    default_options = {"telnet_mode": False, "bind_address": "0.0.0.0", "port": 9999}
+    default_options = {"telnet_mode": False, "bind_address": "0.0.0.0", "port": 9999}  # ruff: ignore[RUF012]
 
     def __init__(self, options=None) -> None:
-        super(StreamAdapter, self).__init__(options)
+        super().__init__(options)
         self._server = None
 
     @property
@@ -782,12 +340,7 @@ class StreamAdapter(Adapter):
         ]
 
         options = format_doc_text(
-            "Listening on: {}\nPort: {}\nRequest terminator: {}\nReply terminator: {}".format(
-                self._options.bind_address,
-                self._options.port,
-                repr(self.interface.in_terminator),
-                repr(self.interface.out_terminator),
-            )
+            f"Listening on: {self._options.bind_address}\nPort: {self._options.port}\nRequest terminator: {self.interface.in_terminator!r}\nReply terminator: {self.interface.out_terminator!r}"
         )
 
         return "\n\n".join(
@@ -860,7 +413,7 @@ class StreamInterface(InterfaceBase):
      - readtimeout: How many msec to wait for additional data between packets, once transmission
        of an incoming command has begun. Inverse of ReadTimeout in protocol files.
        Defaults to 100 (ms). Set to 0 to disable timeout completely.
-     - commands: A list of :class:`~CommandBase`-objects that define mappings between protocol
+     - commands: A list of :class:`~lewis.adapters.utils.CommandBase`-objects that define mappings between protocol
        and device/interface methods/attributes.
 
     By default, commands are expressed as regular expressions, a simple example may look like this:
@@ -902,7 +455,7 @@ class StreamInterface(InterfaceBase):
     commands = None
 
     def __init__(self) -> None:
-        super(StreamInterface, self).__init__()
+        super().__init__()
         self.bound_commands = None
 
     @property
@@ -914,31 +467,7 @@ class StreamInterface(InterfaceBase):
         This method implements ``_bind_device`` from :class:`~lewis.core.devices.InterfaceBase`.
         It binds Cmd and Var definitions to implementations in Interface and Device.
         """
-        patterns = set()
-
-        self.bound_commands = []
-
-        for cmd in self.commands:
-            bound = cmd.bind(self) or cmd.bind(self.device) or None
-
-            if bound is None:
-                raise RuntimeError(
-                    "Unable to produce callable object for non-existing member '{}' "
-                    "of device or interface.".format(cmd.func)
-                )
-
-            for bound_cmd in bound:
-                pattern = bound_cmd.matcher.pattern
-                if pattern in patterns:
-                    raise RuntimeError(
-                        "The regular expression {} is associated with multiple commands.".format(
-                            pattern
-                        )
-                    )
-
-                patterns.add(pattern)
-
-                self.bound_commands.append(bound_cmd)
+        self.bound_commands = bind_commands(self.commands, self, self.device)
 
     def handle_error(self, request, error) -> None:
         """

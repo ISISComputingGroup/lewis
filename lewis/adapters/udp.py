@@ -5,8 +5,9 @@ in the same way as :class:`~lewis.adapters.stream.StreamInterface`.
 
 import asyncio
 
-from lewis.adapters.stream import StreamInterface
+from lewis.adapters.utils import bind_commands
 from lewis.core.adapters import Adapter
+from lewis.core.devices import InterfaceBase
 
 
 class UDPAdapter(Adapter, asyncio.DatagramProtocol):
@@ -54,7 +55,7 @@ class UDPAdapter(Adapter, asyncio.DatagramProtocol):
             self._transport.sendto(reply.encode() if isinstance(reply, str) else reply, addr)
 
 
-class UDPInterface(StreamInterface):
+class UDPInterface(InterfaceBase):
     """
     This class is used to provide a UDP based interface for a device which responds to commands.
 
@@ -63,7 +64,15 @@ class UDPInterface(StreamInterface):
     """
 
     protocol = "udp"
+    commands = None
 
     @property
     def adapter(self):
         return UDPAdapter
+
+    def _bind_device(self) -> None:
+        """
+        This method implements ``_bind_device`` from :class:`~lewis.core.devices.InterfaceBase`.
+        It binds Cmd and Var definitions to implementations in Interface and Device.
+        """
+        self.bound_commands = bind_commands(self.commands, self, self.device)

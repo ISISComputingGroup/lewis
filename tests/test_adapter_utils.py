@@ -21,7 +21,7 @@ import unittest
 
 from parameterized import parameterized
 
-from lewis.adapters.stream import Func
+from lewis.adapters.utils import Func
 
 
 class TestFunc(unittest.TestCase):

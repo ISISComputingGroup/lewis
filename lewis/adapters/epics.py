@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -55,7 +54,7 @@ class BoundPV:
     """
     Class to represent PVs that are bound to an adapter
 
-    This class is very similar to :class:`~lewis.adapters.stream.Func`, in that
+    This class is very similar to :class:`~lewis.adapters.utils.Func`, in that
     it is the result of a binding operation between a user-specified :class:`PV`-object
     and a Device and/or Adapter object. Also, it should rarely be used directly. objects
     are generated automatically by :class:`EpicsAdapter`.
@@ -89,9 +88,7 @@ class BoundPV:
     @value.setter
     def value(self, new_value) -> None:
         if self.read_only:
-            raise AccessViolationException(
-                "The property {} is read only.".format(self._pv.property)
-            )
+            raise AccessViolationException(f"The property {self._pv.property} is read only.")
 
         setattr(self._target, self._pv.property, new_value)
 
@@ -339,9 +336,9 @@ class PV:
 
         if not self._function_has_n_args(final_callable, 0):
             raise RuntimeError(
-                "The function '{}' does not look like a getter function. A valid getter "
+                f"The function '{final_callable.__name__}' does not look like a getter function. A valid getter "
                 "function has no arguments that do not have a default. The self-argument of "
-                "methods does not count towards that number.".format(final_callable.__name__)
+                "methods does not count towards that number."
             )
 
         @wraps(final_callable)
@@ -367,9 +364,9 @@ class PV:
 
         if not self._function_has_n_args(func, 1):
             raise RuntimeError(
-                "The function '{}' does not look like a setter function. A valid setter "
+                f"The function '{func.__name__}' does not look like a setter function. A valid setter "
                 "function has exactly one argument without a default. The self-argument of "
-                "methods does not count towards that number.".format(func.__name__)
+                "methods does not count towards that number."
             )
 
         def setter(obj, value) -> None:
@@ -393,8 +390,8 @@ class PV:
 
             if not func:
                 raise AttributeError(
-                    "No method with the name '{}' could be found on any of the target objects "
-                    "(device, interface). Please check the spelling.".format(func_name)
+                    f"No method with the name '{func_name}' could be found on any of the target objects "
+                    "(device, interface). Please check the spelling."
                 )
 
         return func
@@ -416,13 +413,13 @@ class PV:
 @has_log
 class PropertyExposingDriver(Driver):
     def __init__(self, interface, device_lock) -> None:
-        super(PropertyExposingDriver, self).__init__()
+        super().__init__()
 
         self._interface = interface
         self._device_lock = device_lock
         self._set_logging_context(interface)
 
-        self._timers = {k: 0.0 for k in self._interface.bound_pvs.keys()}
+        self._timers = {k: 0.0 for k in self._interface.bound_pvs}
         self._last_update_call = None
 
     def write(self, pv, value) -> bool:
@@ -516,7 +513,7 @@ class PropertyExposingDriver(Driver):
             update_log = []
             for pv, value in updates:
                 self.setParam(pv, value)
-                update_log.append("{}={}".format(pv, value))
+                update_log.append(f"{pv}={value}")
 
             self.log.info("Processed PV updates: %s", ", ".join(update_log))
 
@@ -528,7 +525,7 @@ class PropertyExposingDriver(Driver):
             update_log = []
             for pv, info in updates:
                 self.setParamInfo(pv, info)
-                update_log.append("{}={}".format(pv, info))
+                update_log.append(f"{pv}={info}")
 
             self.log.info("Processed PV-info updates: %s", ", ".join(update_log))
 
@@ -547,10 +544,10 @@ class EpicsAdapter(Adapter):
     :param options: Dictionary with options.
     """
 
-    default_options = {"prefix": ""}
+    default_options = {"prefix": ""}  # ruff: ignore [RUF012]
 
     def __init__(self, options=None) -> None:
-        super(EpicsAdapter, self).__init__(options)
+        super().__init__(options)
 
         self._server = None
         self._driver = None
@@ -565,11 +562,7 @@ class EpicsAdapter(Adapter):
             data_type = pv.config.get("type", "float")
             read_only_tag = ", read only" if pv.read_only else ""
 
-            pvs.append(
-                "{} ({}{}):\n{}".format(
-                    complete_name, data_type, read_only_tag, format_doc_text(pv.doc)
-                )
-            )
+            pvs.append(f"{complete_name} ({data_type}{read_only_tag}):\n{format_doc_text(pv.doc)}")
 
         return "\n\n".join([inspect.getdoc(self.interface) or "", "PVs\n==="] + pvs)
 
@@ -594,7 +587,7 @@ class EpicsAdapter(Adapter):
 
             self.log.info(
                 "Started serving PVs: %s",
-                ", ".join((self._options.prefix + pv for pv in self.interface.bound_pvs.keys())),
+                ", ".join(self._options.prefix + pv for pv in self.interface.bound_pvs),
             )
 
     async def stop_server(self) -> None:
@@ -678,7 +671,7 @@ class EpicsInterface(InterfaceBase):
     pvs = None
 
     def __init__(self) -> None:
-        super(EpicsInterface, self).__init__()
+        super().__init__()
         self.bound_pvs = None
 
     @property
@@ -708,7 +701,7 @@ class EpicsInterface(InterfaceBase):
                     exc_info=e,
                 )
                 raise LewisException(
-                    "The binding step for PV '{}' failed, please check the interface-"
+                    f"The binding step for PV '{pv_name}' failed, please check the interface-"
                     "definition or contact the device author. More information is "
-                    "available with debug-level logging (-o debug).".format(pv_name)
+                    "available with debug-level logging (-o debug)."
                 )
