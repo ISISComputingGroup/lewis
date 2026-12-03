@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -17,7 +16,8 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 # *********************************************************************
 
-from lewis.adapters.stream import Cmd, StreamInterface
+from lewis.adapters.stream import StreamInterface
+from lewis.adapters.utils import Cmd
 from lewis.core.logging import has_log
 
 
@@ -38,7 +38,7 @@ class LinkamT95StreamInterface(StreamInterface):
 
     out_terminator = b"\r"
 
-    commands = {
+    commands = {  # ruff: ignore[RUF012]
         Cmd("get_status", "^T$", return_mapping=lambda x: x),
         Cmd("set_rate", "^R1([0-9]+)$"),
         Cmd("set_limit", "^L1([0-9]+)$"),

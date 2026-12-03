@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -25,13 +24,13 @@ import re
 from functools import partial
 from typing import AnyStr
 
-from lewis.adapters.stream import Cmd, regex
+from lewis.adapters.utils import Cmd, regex
 from lewis.utils.constants import ACK, ENQ, EOT, ETX, STX
 
 string_arg = partial(str, encoding="utf-8")
 
 
-class CmdBuilder(object):
+class CmdBuilder:
     """
     Build a command for the stream adapter.
 
@@ -68,7 +67,7 @@ class CmdBuilder(object):
         if ignore is None or ignore == "":
             self._ignore = ""
         else:
-            self._ignore = "[{0}]*".format(ignore)
+            self._ignore = f"[{ignore}]*"
         self._reg_ex = self._ignore
 
         self._ignore_case = ignore_case
@@ -157,7 +156,7 @@ class CmdBuilder(object):
         if length is None:
             self.arg(".+")
         else:
-            self.arg(".{{{}}}".format(length))
+            self.arg(f".{{{length}}}")
         return self
 
     def float(self, mapping: type = float, ignore: bool = False) -> "CmdBuilder":
@@ -219,11 +218,11 @@ class CmdBuilder(object):
         :param char: the character not to match
         :return: builder
         """
-        return self.arg(r"[^{}]*".format(re.escape(char)))
+        return self.arg(rf"[^{re.escape(char)}]*")
 
     def build(self, *args, **kwargs) -> Cmd:
         """
-        Builds the CMd object based on the target and regular expression.
+        Builds the Cmd object based on the target and regular expression.
 
         :param args: arguments to pass to Cmd constructor
         :param kwargs: key word arguments to pass to Cmd constructor
@@ -238,7 +237,7 @@ class CmdBuilder(object):
             self._target_method,
             pattern,
             argument_mappings=self.argument_mappings,
-            *args,
+            *args,  # ruff: ignore [B026]
             **kwargs,
         )
 

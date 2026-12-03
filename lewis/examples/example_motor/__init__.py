@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -19,7 +18,8 @@
 
 from collections import OrderedDict
 
-from lewis.adapters.stream import Cmd, StreamInterface, regex, scanf
+from lewis.adapters.stream import StreamInterface, scanf
+from lewis.adapters.utils import Cmd, regex
 from lewis.core import approaches
 from lewis.core.statemachine import State
 from lewis.devices import StateMachineDevice
@@ -103,12 +103,12 @@ class ExampleMotorStreamInterface(StreamInterface):
     it has to be stopped to receive a new target, otherwise an error is generated.
     """
 
-    commands = {
+    commands = {  # ruff: ignore[RUF012]
         Cmd("get_status", regex(r"^S\?$")),  # explicit regex
         Cmd("get_position", r"^P\?$"),  # implicit regex
         Cmd("get_target", r"^T\?$"),
         Cmd("set_target", scanf("T=%f")),  # scanf format specification
-        Cmd("stop", r"^H$", return_mapping=lambda x: "T={},P={}".format(x[0], x[1])),
+        Cmd("stop", r"^H$", return_mapping=lambda x: f"T={x[0]},P={x[1]}"),
     }
 
     in_terminator = "\r\n"
@@ -133,19 +133,19 @@ class ExampleMotorStreamInterface(StreamInterface):
         the new target is returned."""
         try:
             self.device.target = new_target
-            return "T={}".format(new_target)
+            return f"T={new_target}"
         except RuntimeError:
             return "err: not idle"
         except ValueError:
             return "err: not 0<=T<=250"
 
 
-setups = dict(
-    moving=dict(
-        device_type=SimulatedExampleMotor,
-        parameters=dict(
-            override_initial_state="moving",
-            override_initial_data=dict(_target=120.0, position=20.0),
-        ),
-    )
-)
+setups = {
+    "moving": {
+        "device_type": SimulatedExampleMotor,
+        "parameters": {
+            "override_initial_state": "moving",
+            "override_initial_data": {"_target": 120.0, "position": 20.0},
+        },
+    }
+}

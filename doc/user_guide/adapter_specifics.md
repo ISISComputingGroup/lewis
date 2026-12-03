@@ -33,3 +33,9 @@ For example:
 ```
 $ python lewis.py linkam_t95 -p "stream: {bind_address: localhost, port: 1234}"
 ```
+
+## UDP Adapter Specifics
+The UDP adapter has the following optional arguments:
+-  ``bind_address``: Address of network adapter to listen on.
+   Defaults to "0.0.0.0" (all network adapters).
+-  ``port``: Port to listen for connections on. Defaults to 9999.
