@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -25,9 +24,12 @@ produces factory-like objects that create device instances and interfaces based 
 """
 
 import importlib
-from typing import NoReturn
+from typing import TYPE_CHECKING
 
 from lewis.core.exceptions import LewisException
+
+if TYPE_CHECKING:
+    from lewis.core.adapters import Adapter
 from lewis.core.logging import has_log
 from lewis.core.utils import get_members, get_submodules
 
@@ -55,11 +57,11 @@ class InterfaceBase:
     protocol = None
 
     def __init__(self) -> None:
-        super(InterfaceBase, self).__init__()
+        super().__init__()
         self._device = None
 
     @property
-    def adapter(self) -> NoReturn:
+    def adapter(self) -> "type[Adapter]":
         """
         Adapter type that is required to process and expose interfaces of this type. Must be
         implemented in subclasses.
@@ -89,7 +91,6 @@ class InterfaceBase:
 
         The default implementation does nothing.
         """
-        pass
 
 
 def is_device(obj):
@@ -196,7 +197,7 @@ class DeviceBuilder:
             self._module.__name__,
             ", ".join(device_t.__name__ for device_t in self._device_types),
             ", ".join(self._setups.keys()),
-            ", ".join("(%s: %s)" % (k, v.__name__) for k, v in self._interfaces.items()),
+            ", ".join(f"({k}: {v.__name__})" for k, v in self._interfaces.items()),
         )
 
     def _discover_devices(self, devices_package):
@@ -221,9 +222,7 @@ class DeviceBuilder:
 
                 if existing_setup is not None:
                     raise RuntimeError(
-                        "The setup '{}' is defined twice in device '{}'.".format(
-                            existing_setup, self.name
-                        )
+                        f"The setup '{existing_setup}' is defined twice in device '{self.name}'."
                     )
 
                 all_setups[name] = {
@@ -251,17 +250,10 @@ class DeviceBuilder:
 
             if existing_interface is not None:
                 raise RuntimeError(
-                    "The protocol '{}' is defined in two interfaces for device '{}':\n"
-                    "    {} (in {})\n"
-                    "    {} (in {})\n"
-                    "One of the protocol names needs to be changed.".format(
-                        interface.protocol,
-                        self.name,
-                        existing_interface.__name__,
-                        existing_interface.__module__,
-                        interface.__name__,
-                        interface.__module__,
-                    )
+                    f"The protocol '{interface.protocol}' is defined in two interfaces for device '{self.name}':\n"
+                    f"    {existing_interface.__name__} (in {existing_interface.__module__})\n"
+                    f"    {interface.__name__} (in {interface.__module__})\n"
+                    "One of the protocol names needs to be changed."
                 )
 
             interfaces[interface.protocol] = interface
@@ -368,9 +360,9 @@ class DeviceBuilder:
             return self._create_device_instance(device_type, **setup_data.get("parameters", {}))
         except RuntimeError:
             raise LewisException(
-                "The setup '{}' you tried to load does not specify a valid device type, but the "
-                "device module '{}' provides multiple device types so that no meaningful "
-                "default can be deduced.".format(setup_name, self.name)
+                f"The setup '{setup_name}' you tried to load does not specify a valid device type, but the "
+                f"device module '{self.name}' provides multiple device types so that no meaningful "
+                "default can be deduced."
             )
 
     def get_interface_type(self, protocol=None):
@@ -428,9 +420,9 @@ class DeviceRegistry:
             self._device_module = importlib.import_module(device_module)
         except ImportError:
             raise LewisException(
-                "Failed to import module '{}' for device discovery. "
+                f"Failed to import module '{device_module}' for device discovery. "
                 "Make sure that it is in the PYTHONPATH.\n"
-                "See also the -a option of lewis.".format(device_module)
+                "See also the -a option of lewis."
             )
 
         self._devices = {

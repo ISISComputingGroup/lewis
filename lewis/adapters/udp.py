@@ -4,8 +4,9 @@ in the same way as :class:`~lewis.adapters.stream.StreamInterface`.
 """
 
 import asyncio
+from typing import cast
 
-from lewis.adapters.utils import bind_commands
+from lewis.adapters.utils import Cmd, Func, Var, bind_commands
 from lewis.core.adapters import Adapter
 from lewis.core.devices import InterfaceBase
 
@@ -22,7 +23,7 @@ class UDPAdapter(Adapter, asyncio.DatagramProtocol):
 
     def __init__(self, options=None) -> None:
         super().__init__(options)
-        self._transport = None
+        self._transport: asyncio.DatagramTransport | None = None
 
     async def start_server(self) -> None:
         self._transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
@@ -42,17 +43,18 @@ class UDPAdapter(Adapter, asyncio.DatagramProtocol):
         await asyncio.sleep(cycle_delay)
 
     def datagram_received(self, data, addr) -> None:
+        interface = cast(UDPInterface, self.interface)
         with self.device_lock:
             try:
-                cmd = next(c for c in self.interface.bound_commands if c.can_process(data))
+                cmd = next(c for c in interface.bound_commands if c.can_process(data))
                 reply = cmd.process_request(data)
             except StopIteration:
-                reply = self.interface.handle_error(data, RuntimeError("No command matched."))
+                reply = interface.handle_error(data, RuntimeError("No command matched."))
             except Exception as error:  # ruff: ignore [BLE001]
-                reply = self.interface.handle_error(data, error)
+                reply = interface.handle_error(data, error)
 
-        if reply is not None:
-            self._transport.sendto(reply.encode() if isinstance(reply, str) else reply, addr)
+        if reply is not None and self._transport is not None:
+            self._transport.sendto(reply if isinstance(reply, bytes) else str(reply).encode(), addr)
 
 
 class UDPInterface(InterfaceBase):
@@ -64,7 +66,11 @@ class UDPInterface(InterfaceBase):
     """
 
     protocol = "udp"
-    commands = None
+    commands: list[Cmd | Var] | None = None
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.bound_commands: list[Func] = []
 
     @property
     def adapter(self):
@@ -76,3 +82,10 @@ class UDPInterface(InterfaceBase):
         It binds Cmd and Var definitions to implementations in Interface and Device.
         """
         self.bound_commands = bind_commands(self.commands, self, self.device)
+
+    def handle_error(self, request, error) -> bytes | str | None:
+        """
+        Override this method to handle exceptions raised during command processing. The return
+        value (if not ``None``) is sent back as the reply. The default implementation does nothing.
+        """
+        return None

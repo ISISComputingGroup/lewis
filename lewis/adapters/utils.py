@@ -1,6 +1,7 @@
 import inspect
 import re
-from typing import NoReturn
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from lewis.core.devices import DeviceBase, InterfaceBase
 
@@ -27,16 +28,16 @@ class PatternMatcher:
         return self._pattern
 
     @property
-    def arg_count(self) -> NoReturn:
+    def arg_count(self) -> int:
         """Number of arguments that are matched in a request."""
         raise NotImplementedError("The arg_count property must be implemented.")
 
     @property
-    def argument_mappings(self) -> NoReturn:
+    def argument_mappings(self) -> Sequence[Callable] | None:
         """Mapping functions that can be applied to the arguments returned by :meth:`match`."""
         raise NotImplementedError("The argument_mappings property must be implemented.")
 
-    def match(self, request) -> NoReturn:
+    def match(self, request) -> Sequence[Any] | None:
         """
         Tries to match the request against the internally stored pattern. Returns any matched
         function arguments.
@@ -258,7 +259,7 @@ class CommandBase:
         self.return_mapping = return_mapping
         self.doc = doc
 
-    def bind(self, target) -> NoReturn:
+    def bind(self, target) -> "list[Func] | None":
         raise NotImplementedError("Binders need to implement the bind method.")
 
 
@@ -405,7 +406,7 @@ class Var(CommandBase):
             # Copy docstring if target is a @property
             prop = getattr(type(target), self.func, None)
             if prop and inspect.isdatadescriptor(prop):
-                getter.__doc__ = "Getter: " + inspect.getdoc(prop)
+                getter.__doc__ = "Getter: " + (inspect.getdoc(prop) or "")
 
             funcs.append(
                 Func(
@@ -424,7 +425,7 @@ class Var(CommandBase):
             # Copy docstring if target is a @property
             prop = getattr(type(target), self.func, None)
             if prop and inspect.isdatadescriptor(prop):
-                setter.__doc__ = "Setter: " + inspect.getdoc(prop)
+                setter.__doc__ = "Setter: " + (inspect.getdoc(prop) or "")
 
             funcs.append(
                 Func(
@@ -440,7 +441,7 @@ class Var(CommandBase):
 
 
 def bind_commands(
-    commands: list[Cmd | Var], interface: InterfaceBase, device: DeviceBase
+    commands: list[Cmd | Var] | None, interface: InterfaceBase, device: DeviceBase | None
 ) -> list[Func]:
     """
     This method is a helper for implementing ``_bind_device``
@@ -451,7 +452,7 @@ def bind_commands(
 
     bound_commands = []
 
-    for cmd in commands:
+    for cmd in commands or []:
         bound: list[Func] | None = cmd.bind(interface) or cmd.bind(device) or None
 
         if bound is None:
