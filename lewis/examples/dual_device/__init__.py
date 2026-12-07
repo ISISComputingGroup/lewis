@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -18,7 +17,8 @@
 # *********************************************************************
 
 from lewis.adapters.epics import PV, EpicsInterface
-from lewis.adapters.stream import StreamInterface, Var
+from lewis.adapters.stream import StreamInterface
+from lewis.adapters.utils import Var
 from lewis.core.utils import check_limits
 from lewis.devices import Device
 
@@ -54,7 +54,7 @@ class VerySimpleInterface(EpicsInterface):
     different things that are part of the device, the interface or neither.
     """
 
-    pvs = {
+    pvs = {  # ruff: ignore[RUF012]
         "Param-Raw": PV("param", type="int", doc="The raw underlying parameter."),
         "Param": PV(("get_param", "set_param"), type="int"),
         "Second": PV("second", meta_data_property="param_raw_meta"),
@@ -75,7 +75,7 @@ class VerySimpleInterface(EpicsInterface):
 class VerySimpleStreamInterface(StreamInterface):
     """This is a TCP stream interface to the epics device, which only exposes param."""
 
-    commands = {
+    commands = {  # ruff: ignore[RUF012]
         Var(
             "param",
             read_pattern=r"P\?$",

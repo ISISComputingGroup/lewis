@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -17,7 +16,8 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 # *********************************************************************
 
-from lewis.adapters.stream import Cmd, StreamInterface, Var
+from lewis.adapters.stream import StreamInterface
+from lewis.adapters.utils import Cmd, Var
 
 
 class JulaboStreamInterfaceV2(StreamInterface):
@@ -28,7 +28,7 @@ class JulaboStreamInterfaceV2(StreamInterface):
 
     protocol = "julabo-version-2"
 
-    commands = {
+    commands = {  # ruff: ignore[RUF012]
         Var("temperature", read_pattern="^IN_PV_00$", doc="The bath temperature."),
         Var(
             "external_temperature",

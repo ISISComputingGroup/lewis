@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # *********************************************************************
 # lewis - a library for creating hardware device simulators
 # Copyright (C) 2016-2021 European Spallation Source ERIC
@@ -17,7 +16,8 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 # *********************************************************************
 
-from lewis.adapters.stream import Cmd, StreamInterface, Var
+from lewis.adapters.stream import StreamInterface
+from lewis.adapters.utils import Cmd, Var
 from lewis.devices import Device
 
 
@@ -47,7 +47,7 @@ class VerySimpleInterface(StreamInterface):
 
     """
 
-    commands = {
+    commands = {  # ruff: ignore[RUF012]
         Cmd("get_param", pattern="^V$", return_mapping="The value is {}".format),
         Cmd("set_param", pattern="^V=(.+)$", argument_mappings=(int,)),
         Var(
